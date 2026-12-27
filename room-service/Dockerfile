@@ -1,10 +1,10 @@
-FROM python:3.14-slim AS proto
+FROM python:3.12-slim AS proto
 WORKDIR /proto
 COPY proto/room.proto .
 RUN pip install --no-cache-dir grpcio-tools==1.68.1 \
     && python -m grpc_tools.protoc -I. --python_out=. --grpc_python_out=. room.proto
 
-FROM python:3.14-slim
+FROM python:3.12-slim
 WORKDIR /app
 COPY room-service/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
