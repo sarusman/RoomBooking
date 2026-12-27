@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package room;
+
+service RoomChecker {
+  rpc Check (RoomCheckRequest) returns (RoomCheckResponse);
+}
+
+message RoomCheckRequest {
+  int32 room_id = 1;
+}
+
+message RoomCheckResponse {
+  bool exists    = 1;
+  bool available = 2;
+}
