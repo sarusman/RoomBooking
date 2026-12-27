@@ -1,29 +1,31 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: room-service
+  name: booking-service
 spec:
-  # Une seule instance : le stockage en mémoire n'est pas partagé.
   replicas: 1
   strategy:
     type: Recreate
   selector:
     matchLabels:
-      app: room-service
+      app: booking-service
   template:
     metadata:
       labels:
-        app: room-service
+        app: booking-service
     spec:
       containers:
-        - name: room-service
-          image: sarusman/roombooking-room-service:1.0
+        - name: booking-service
+          image: sarusman/roombooking-booking-service:1.0
           imagePullPolicy: IfNotPresent
           ports:
-            - containerPort: 8000
+            - containerPort: 8001
+          env:
+            - name: ROOM_GRPC_URL
+              value: room-service:50051
           readinessProbe:
             httpGet:
               path: /health
-              port: 8000
+              port: 8001
             initialDelaySeconds: 2
             periodSeconds: 5
