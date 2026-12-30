@@ -3,9 +3,9 @@ kind: Deployment
 metadata:
   name: booking-service
 spec:
-  replicas: 1
+  replicas: 2
   strategy:
-    type: Recreate
+    type: RollingUpdate
   selector:
     matchLabels:
       app: booking-service
@@ -16,16 +16,48 @@ spec:
     spec:
       containers:
         - name: booking-service
-          image: sarusman/roombooking-booking-service:1.0
+          image: sarusman/roombooking-booking-service:2.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8001
           env:
             - name: ROOM_GRPC_URL
-              value: room-service:50051
-          readinessProbe:
+              value: room-service:50051.
+            - name: GRPC_DNS_RESOLVER
+              value: native
+            - name: DB_NAME
+              value: bookings
+            - name: DB_USER
+              value: bookings
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: roombooking-db
+                  key: BOOKING_DB_PASSWORD
+          envFrom:
+            - configMapRef:
+                name: roombooking-db-config
+          startupProbe:
             httpGet:
               path: /health
               port: 8001
-            initialDelaySeconds: 2
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8001
             periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8001
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              memory: 256Mi

@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException, Response
 
+import database
 from models.booking import BookingData, cancel_booking, create_booking, get_booking, list_bookings
 from room_client import check_room
 from views.booking_view import BookingView
@@ -8,17 +9,24 @@ router = APIRouter()
 
 
 @router.get("/health")
-async def health():
+def health():
     return {"status": "ok"}
 
 
+@router.get("/ready")
+def ready():
+    """Prêt à recevoir du trafic : la base répond (sinon 503, voir main.py)."""
+    database.is_ready()
+    return {"status": "ready"}
+
+
 @router.get("/bookings", response_model=list[BookingView])
-async def get_bookings(room_id: int | None = None):
+def get_bookings(room_id: int | None = None):
     return list_bookings(room_id)
 
 
 @router.get("/bookings/{booking_id}", response_model=BookingView)
-async def get_booking_by_id(booking_id: int):
+def get_booking_by_id(booking_id: int):
     try:
         return get_booking(booking_id)
     except KeyError:
@@ -26,7 +34,7 @@ async def get_booking_by_id(booking_id: int):
 
 
 @router.post("/bookings", response_model=BookingView, status_code=201)
-async def add_booking(data: BookingData):
+def add_booking(data: BookingData):
     try:
         exists, available = check_room(data.room_id)
     except ConnectionError as e:
@@ -42,7 +50,7 @@ async def add_booking(data: BookingData):
 
 
 @router.delete("/bookings/{booking_id}", status_code=204)
-async def remove_booking(booking_id: int):
+def remove_booking(booking_id: int):
     try:
         cancel_booking(booking_id)
     except KeyError:

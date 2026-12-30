@@ -3,6 +3,7 @@
 from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi.responses import RedirectResponse
 
+import database
 from models import room as room_model
 from models.room import RoomData
 from views.room_view import RoomView
@@ -11,17 +12,24 @@ router = APIRouter()
 
 
 @router.get("/", include_in_schema=False)
-async def index():
+def index():
     return RedirectResponse("/docs")
 
 
 @router.get("/health")
-async def health():
+def health():
     return {"status": "ok"}
 
 
+@router.get("/ready")
+def ready():
+    """Prêt à recevoir du trafic : la base répond (sinon 503, voir main.py)."""
+    database.is_ready()
+    return {"status": "ready"}
+
+
 @router.get("/rooms", response_model=list[RoomView])
-async def list_rooms(
+def list_rooms(
     min_capacity: int = Query(default=1, ge=1),
     available: bool | None = None,
 ):
@@ -29,7 +37,7 @@ async def list_rooms(
 
 
 @router.get("/rooms/{room_id}", response_model=RoomView)
-async def get_room(room_id: int):
+def get_room(room_id: int):
     try:
         return room_model.get_room(room_id)
     except KeyError:
@@ -37,12 +45,12 @@ async def get_room(room_id: int):
 
 
 @router.post("/rooms", response_model=RoomView, status_code=201)
-async def create_room(data: RoomData):
+def create_room(data: RoomData):
     return room_model.create_room(data)
 
 
 @router.put("/rooms/{room_id}", response_model=RoomView)
-async def update_room(room_id: int, data: RoomData):
+def update_room(room_id: int, data: RoomData):
     try:
         return room_model.update_room(room_id, data)
     except KeyError:
@@ -50,7 +58,7 @@ async def update_room(room_id: int, data: RoomData):
 
 
 @router.delete("/rooms/{room_id}", status_code=204)
-async def delete_room(room_id: int):
+def delete_room(room_id: int):
     try:
         room_model.delete_room(room_id)
     except KeyError:

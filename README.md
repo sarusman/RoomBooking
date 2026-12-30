@@ -1,4 +1,75 @@
-# RoomBooking — Première partie (10/20)
+# RoomBooking
+
+Réservation de salles en microservices, déployée sur Kubernetes.
+
+| Composant | Rôle | Port |
+| --- | --- | --- |
+| `frontend/` | Site React servi par nginx | 80 |
+| `room-service/` | API REST des salles, serveur gRPC | 8000, 50051 |
+| `booking-service/` | API REST des réservations, vérifie la salle par gRPC | 8001 |
+| PostgreSQL | Une base et un utilisateur par service | 5432 |
+
+## Lancer en local
+
+Seul Docker est nécessaire :
+
+```bash
+cp .env.example .env          # puis changer les mots de passe
+docker compose up --build     # http://localhost:8080
+```
+
+`docker compose down` arrête tout et garde les données ; ajouter `-v` les efface.
+Pour développer le front avec rechargement automatique (Node 22) :
+`cd frontend && npm install && npm run dev`.
+
+## Déployer sur Kubernetes
+
+```bash
+make build                    # ou make push pour publier sur Docker Hub
+minikube -p roombooking image load sarusman/roombooking-room-service:3.0
+minikube -p roombooking image load sarusman/roombooking-booking-service:2.0
+minikube -p roombooking image load sarusman/roombooking-frontend:1.0
+make deploy                   # Secret (depuis .env), PostgreSQL, services, front
+make deploy-istio             # gateway et routes
+kubectl --context=roombooking port-forward service/frontend 8080:80
+```
+
+Les images `room-service:3.0`, `booking-service:2.0` et `frontend:1.0` doivent être
+chargées dans Minikube ou publiées avant `make deploy`.
+
+## Base de données (étape 4)
+
+- **StatefulSet et volume persistant** : les données survivent au redémarrage du Pod.
+- **ConfigMap** `roombooking-db-config` pour l'hôte et le port ; **Secret**
+  `roombooking-db` pour les mots de passe, créé depuis `.env` et jamais commité.
+- **Une base par service** : l'utilisateur `rooms` ne peut pas se connecter à la base
+  `bookings`, et inversement.
+- **2 replicas** pour chaque service. Une contrainte d'exclusion PostgreSQL empêche deux
+  replicas de réserver le même créneau, même au même instant.
+- **Sondes** : `/health` (liveness) ne dépend pas de la base ; `/ready` (readiness) la
+  vérifie. Si PostgreSQL tombe, les Pods sortent du trafic sans redémarrer en boucle.
+
+Les mots de passe ne sont lus qu'à la création du volume : les changer ensuite dans `.env`
+ne modifie pas ceux de PostgreSQL. Les heures sont locales, sans fuseau horaire (une date
+avec fuseau est refusée avec une erreur `422`).
+
+## Tests
+
+Les tests utilisent une base PostgreSQL jetable sur le port 5433 :
+
+```bash
+pip install -r room-service/requirements-dev.txt
+make test-db
+make test
+make test-db-stop
+```
+
+---
+
+# Historique : première partie (10/20)
+
+Cette section décrit la version initiale, avec un seul service et un stockage en mémoire.
+Les chemins et commandes ne correspondent plus à l'organisation actuelle.
 
 Un seul microservice Python : **Room Service**, une API REST de gestion des salles
 avec FastAPI. Les salles sont stockées dans un dictionnaire en mémoire.

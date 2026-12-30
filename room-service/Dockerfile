@@ -9,7 +9,7 @@ WORKDIR /app
 COPY room-service/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY --from=proto /proto/room_pb2.py /proto/room_pb2_grpc.py ./
-COPY room-service/config.py room-service/main.py room-service/grpc_server.py ./
+COPY room-service/config.py room-service/database.py room-service/main.py room-service/grpc_server.py ./
 COPY room-service/models/ ./models/
 COPY room-service/views/ ./views/
 COPY room-service/controllers/ ./controllers/

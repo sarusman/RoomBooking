@@ -1,0 +1,10 @@
+resources:
+  - configmap.yaml
+  - service.yaml
+  - statefulset.yaml
+configMapGenerator:
+  - name: postgres-init
+    files:
+      - init-db.sh
+generatorOptions:
+  disableNameSuffixHash: true

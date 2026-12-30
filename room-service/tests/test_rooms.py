@@ -1,21 +1,30 @@
+import os
 import unittest
+from unittest.mock import patch
 
+import psycopg
 from fastapi.testclient import TestClient
 
+os.environ.update(
+    DB_HOST=os.getenv("TEST_DB_HOST", "localhost"),
+    DB_PORT=os.getenv("TEST_DB_PORT", "5433"),
+    DB_NAME="rooms_test", DB_USER="postgres", DB_PASSWORD="test",
+)
+
+import database
 import main
-from models import room as room_model
 
 
 class RoomServiceTests(unittest.TestCase):
-    def setUp(self):
-        self.original_rooms = room_model.rooms.copy()
-        self.original_next_id = room_model.next_id
-        self.client = TestClient(main.app)
+    @classmethod
+    def setUpClass(cls):
+        cls.enterClassContext(patch("main.serve"))  # pas de serveur gRPC
+        cls.client = cls.enterClassContext(TestClient(main.app))
 
-    def tearDown(self):
-        self.client.close()
-        room_model.rooms = self.original_rooms
-        room_model.next_id = self.original_next_id
+    def setUp(self):
+        with database.pool.connection() as conn:
+            conn.execute("DROP TABLE rooms")
+        database.init_schema()
 
     def test_health_and_documentation(self):
         self.assertEqual(self.client.get("/health").json(), {"status": "ok"})
@@ -46,6 +55,26 @@ class RoomServiceTests(unittest.TestCase):
         self.assertEqual(self.client.get(url).status_code, 404)
         # Supprimer une salle ne doit pas réutiliser son identifiant.
         self.assertGreater(self.client.post("/rooms", json=data).json()["id"], room_id)
+
+    def test_data_survives_restart(self):
+        self.client.delete("/rooms/1")
+        self.client.post("/rooms", json={"name": "D104", "capacity": 12, "floor": 1})
+        database.init_schema()  # rejoué à chaque démarrage de Pod
+        names = [room["name"] for room in self.client.get("/rooms").json()]
+        self.assertEqual(names, ["B205", "C302", "D104"])
+
+    def test_ready(self):
+        self.assertEqual(self.client.get("/ready").status_code, 200)
+
+    def test_database_down(self):
+        with patch.object(database.pool, "connection", side_effect=psycopg.OperationalError):
+            self.assertEqual(self.client.get("/ready").status_code, 503)
+            self.assertEqual(self.client.get("/rooms").status_code, 503)
+            self.assertEqual(self.client.get("/health").status_code, 200)
+
+    def test_value_out_of_range(self):
+        data = {"name": "X", "capacity": 10**12, "floor": 0}
+        self.assertEqual(self.client.post("/rooms", json=data).status_code, 422)
 
     def test_unknown_room(self):
         for method in ("get", "put", "delete"):

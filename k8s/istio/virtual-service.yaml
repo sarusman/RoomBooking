@@ -26,9 +26,19 @@ spec:
               number: 8000
     - match:
         - uri:
-            prefix: /
+            exact: /docs
+        - uri:
+            exact: /openapi.json
       route:
         - destination:
             host: room-service
             port:
               number: 8000
+    - match:
+        - uri:
+            prefix: /
+      route:
+        - destination:
+            host: frontend
+            port:
+              number: 80

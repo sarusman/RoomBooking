@@ -1,6 +1,8 @@
-"""Données des salles et opérations sur le stockage en mémoire."""
+"""Données des salles et opérations sur le stockage dans PostgreSQL."""
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from database import pool
 
 
 class RoomData(BaseModel):
@@ -17,43 +19,52 @@ class Room(RoomData):
     id: int
 
 
-# Les modifications disparaissent au redémarrage du processus.
-rooms = {
-    1: Room(id=1, name="A101", capacity=30, floor=1,
-            equipment=["Vidéoprojecteur", "Wi-Fi"]),
-    2: Room(id=2, name="B205", capacity=15, floor=2,
-            equipment=["Tableau blanc", "Wi-Fi"]),
-    3: Room(id=3, name="C302", capacity=40, floor=3,
-            equipment=["Ordinateurs", "Vidéoprojecteur"], available=False),
-}
-next_id = 4
+def _one(row) -> Room:
+    if row is None:
+        raise KeyError("room not found")
+    return Room(**row)
 
 
 def list_rooms(min_capacity: int = 1, available: bool | None = None) -> list[Room]:
-    return [
-        room for room in rooms.values()
-        if room.capacity >= min_capacity
-        and (available is None or room.available == available)
-    ]
+    with pool.connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM rooms WHERE capacity >= %(capacity)s"
+            " AND (%(available)s::boolean IS NULL OR available = %(available)s)"
+            " ORDER BY id",
+            {"capacity": min_capacity, "available": available},
+        ).fetchall()
+    return [Room(**row) for row in rows]
 
 
 def get_room(room_id: int) -> Room:
-    return rooms[room_id]
+    with pool.connection() as conn:
+        return _one(conn.execute(
+            "SELECT * FROM rooms WHERE id = %s", (room_id,)
+        ).fetchone())
 
 
 def create_room(data: RoomData) -> Room:
-    global next_id
-    room = Room(id=next_id, **data.model_dump())
-    rooms[room.id] = room
-    next_id += 1
-    return room
+    with pool.connection() as conn:
+        return _one(conn.execute(
+            "INSERT INTO rooms (name, capacity, floor, equipment, available)"
+            " VALUES (%(name)s, %(capacity)s, %(floor)s, %(equipment)s, %(available)s)"
+            " RETURNING *",
+            data.model_dump(),
+        ).fetchone())
 
 
 def update_room(room_id: int, data: RoomData) -> Room:
-    get_room(room_id)
-    rooms[room_id] = Room(id=room_id, **data.model_dump())
-    return rooms[room_id]
+    with pool.connection() as conn:
+        return _one(conn.execute(
+            "UPDATE rooms SET name = %(name)s, capacity = %(capacity)s,"
+            " floor = %(floor)s, equipment = %(equipment)s, available = %(available)s"
+            " WHERE id = %(id)s RETURNING *",
+            {**data.model_dump(), "id": room_id},
+        ).fetchone())
 
 
 def delete_room(room_id: int) -> None:
-    del rooms[room_id]
+    with pool.connection() as conn:
+        _one(conn.execute(
+            "DELETE FROM rooms WHERE id = %s RETURNING *", (room_id,)
+        ).fetchone())

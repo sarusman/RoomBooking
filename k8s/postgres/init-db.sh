@@ -1,0 +1,12 @@
+set -eu
+
+psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres \
+  -v rooms_pw="$ROOM_DB_PASSWORD" -v bookings_pw="$BOOKING_DB_PASSWORD" <<'SQL'
+CREATE ROLE rooms LOGIN PASSWORD :'rooms_pw';
+CREATE DATABASE rooms OWNER rooms;
+REVOKE CONNECT ON DATABASE rooms FROM PUBLIC;
+
+CREATE ROLE bookings LOGIN PASSWORD :'bookings_pw';
+CREATE DATABASE bookings OWNER bookings;
+REVOKE CONNECT ON DATABASE bookings FROM PUBLIC;
+SQL

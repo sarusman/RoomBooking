@@ -6,3 +6,6 @@ repo_prof
 **/*.pyo
 README.md
 Makefile
+.env
+**/node_modules
+**/dist

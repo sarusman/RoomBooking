@@ -1,0 +1,51 @@
+# Environnement local sans Kubernetes : copier .env.example vers .env, puis
+#   docker compose up --build      ->  http://localhost:8080
+services:
+  postgres:
+    image: postgres:17-alpine
+    env_file: .env
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./k8s/postgres/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      retries: 30
+
+  room-service:
+    image: sarusman/roombooking-room-service:3.0
+    build:
+      context: .
+      dockerfile: room-service/Dockerfile
+    environment:
+      DB_HOST: postgres
+      DB_PASSWORD: ${ROOM_DB_PASSWORD:?copier .env.example vers .env}
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  booking-service:
+    image: sarusman/roombooking-booking-service:2.0
+    build:
+      context: .
+      dockerfile: booking-service/Dockerfile
+    environment:
+      DB_HOST: postgres
+      DB_PASSWORD: ${BOOKING_DB_PASSWORD:?copier .env.example vers .env}
+    ports: ["127.0.0.1:8001:8001"]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  frontend:
+    image: sarusman/roombooking-frontend:1.0
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports: ["127.0.0.1:8080:80"]
+    # nginx résout ces noms au démarrage : il redémarre si leur IP change.
+    depends_on:
+      room-service: {condition: service_started, restart: true}
+      booking-service: {condition: service_started, restart: true}
+
+volumes:
+  pgdata:
