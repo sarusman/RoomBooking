@@ -4,3 +4,7 @@ __pycache__/
 *.py[cod]
 .DS_Store
 .env
+
+# Generated gRPC stubs (make proto)
+room_pb2.py
+room_pb2_grpc.py

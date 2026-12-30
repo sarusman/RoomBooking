@@ -3,10 +3,13 @@ kind: Service
 metadata:
   name: room-service
 spec:
-  type: NodePort
+  type: ClusterIP
   selector:
     app: room-service
   ports:
-    - port: 8000
+    - name: http
+      port: 8000
       targetPort: 8000
-      nodePort: 30080
+    - name: grpc
+      port: 50051
+      targetPort: 50051
